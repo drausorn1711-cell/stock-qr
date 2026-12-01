@@ -139,12 +139,48 @@ function sortProductsThai(rows) {
     });
 }
 
+async function getScanPrefs(team = 'team1') {
+    const t = team === 'team2' ? 'team2' : 'team1';
+    try {
+        const res = await labDb.execute({
+            sql: 'SELECT value FROM lab_meta WHERE key = ? LIMIT 1',
+            args: [`scan_prefs_${t}`]
+        });
+        if (res.rows[0]?.value) {
+            const parsed = JSON.parse(res.rows[0].value);
+            return {
+                scanMode: parsed.scanMode === 'out' ? 'out' : 'in',
+                scanQty: Math.max(1, parseInt(parsed.scanQty, 10) || 1),
+                seq: Number(parsed.seq) || 0
+            };
+        }
+    } catch (e) {}
+    return { scanMode: 'in', scanQty: 1, seq: 0 };
+}
+
 // 0. Heartbeat เช็กเวอร์ชันข้อมูลแบบเรียลไทม์ (แยกเฉพาะตาราง lab)
 labRouter.get('/version', async (req, res) => {
     const team = req.query.team || 'team1';
     try {
-        const v = await getTeamVersion(team);
-        res.json({ v, sandbox: true, persistent: isPersistentLabDb });
+        const [v, scanPrefs] = await Promise.all([getTeamVersion(team), getScanPrefs(team)]);
+        res.json({ v, sandbox: true, persistent: isPersistentLabDb, scanPrefs });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// 0.1 บันทึกโหมดและจำนวนสแกนต่อครั้งของทีม (ให้เครื่องมือถือและคอมซิงก์ค่าเดียวกัน)
+labRouter.post('/prefs', async (req, res) => {
+    const team = req.body?.team === 'team2' ? 'team2' : 'team1';
+    const scanMode = req.body?.scanMode === 'out' ? 'out' : 'in';
+    const scanQty = Math.max(1, parseInt(req.body?.scanQty, 10) || 1);
+    const scanPrefs = { scanMode, scanQty, seq: Date.now() };
+    try {
+        await labDb.execute({
+            sql: 'INSERT OR REPLACE INTO lab_meta (key, value) VALUES (?, ?)',
+            args: [`scan_prefs_${team}`, JSON.stringify(scanPrefs)]
+        });
+        res.json({ success: true, scanPrefs });
     } catch (err) {
         res.status(500).json({ error: err.message });
     }

@@ -149,7 +149,7 @@
                     </div>
                     <div class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600">
                         <span>จำนวน:</span>
-                        <input id="quickScanQty" type="number" min="1" value="1" oninput="syncQuickQty(this.value)" class="w-12 text-center font-bold text-slate-900 bg-transparent focus:outline-none">
+                        <input id="quickScanQty" type="number" min="1" value="1" oninput="syncQuickQty(this.value)" onchange="syncQuickQty(this.value, true)" onblur="if(!this.value) syncQuickQty(1, true)" class="w-12 text-center font-bold text-slate-900 bg-transparent focus:outline-none">
                     </div>
                 </div>
                 <form onsubmit="handleQuickBarSubmit(event)" class="flex-1 flex items-center gap-2">
@@ -295,7 +295,7 @@
                     <button type="button" onclick="setScanQty(1)" data-qty="1" class="qty-pill px-2.5 py-1 rounded-md text-xs font-bold border border-blue-600 bg-blue-600 text-white cursor-pointer">x1</button>
                     <button type="button" onclick="setScanQty(5)" data-qty="5" class="qty-pill px-2.5 py-1 rounded-md text-xs font-bold border border-slate-300 bg-white text-slate-700 cursor-pointer">x5</button>
                     <button type="button" onclick="setScanQty(10)" data-qty="10" class="qty-pill px-2.5 py-1 rounded-md text-xs font-bold border border-slate-300 bg-white text-slate-700 cursor-pointer">x10</button>
-                    <input id="scanAmountInput" type="number" min="1" value="1" oninput="syncQtyPills()" class="w-14 px-2 py-1 border border-slate-300 rounded-md text-xs font-bold text-center bg-white">
+                    <input id="scanAmountInput" type="number" min="1" value="1" oninput="syncQtyPills(this.value)" onchange="syncQtyPills(this.value, true)" onblur="if(!this.value) syncQtyPills(1, true)" class="w-14 px-2 py-1 border border-slate-300 rounded-md text-xs font-bold text-center bg-white">
                 </div>
                 <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
                     <input id="soundToggle" type="checkbox" checked class="rounded text-blue-600"> เสียงติ๊ด
@@ -717,6 +717,9 @@
         let currentDataVersion = '';
         let isPersistentServer = true;
         let localMutationSeq = 0;
+        let lastServerPrefSeq = 0;
+        let prefSyncTimer = null;
+        let isApplyingRemotePrefs = false;
         let scanMode = 'in';
         let activeStickerProduct = null;
         let html5Scanner = null;
@@ -821,8 +824,13 @@
             currentTeam = teamName;
             localStorage.setItem('stockmaster_lab_team', currentTeam);
             currentDataVersion = '';
+            lastServerPrefSeq = 0;
             updateTeamButtonsUI();
             fetchProducts(); fetchLogs();
+            fetch(`${API_BASE}/version?team=${currentTeam}&t=${Date.now()}`, { cache: 'no-store' })
+                .then(r => r.ok ? r.json() : null)
+                .then(d => { if (d && d.scanPrefs) applyServerScanPrefs(d.scanPrefs); })
+                .catch(() => {});
             showToast(`สลับไป ${getTeamDisplayName()} เรียบร้อยแล้ว`);
         }
 
@@ -901,6 +909,7 @@
                 const data = await res.json();
                 if (typeof data.persistent === 'boolean') isPersistentServer = data.persistent;
                 if (isScanInFlight || teamBefore !== currentTeam || seqBefore !== localMutationSeq) return;
+                if (data.scanPrefs) applyServerScanPrefs(data.scanPrefs);
 
                 if (!isPersistentServer) {
                     // บน Serverless ที่ยังไม่ต่อ Turso: อัปเดตเฉพาะเมื่อฝั่งเซิร์ฟเวอร์มี log_id ใหม่กว่า เพื่อดึงค่าจากเครื่องอื่นที่ยิงเข้า Lambda เดียวกันได้ แต่ไม่ให้ cold Lambda ที่มีเลขเก่ามาทับ
@@ -1094,8 +1103,12 @@
             if (!modal) return;
             modal.classList.remove('hidden');
             modal.style.display = 'flex';
-            try { setScanMode(scanMode); } catch (e) {}
+            try { setScanMode(scanMode, true); } catch (e) {}
             try { if (window.lucide) lucide.createIcons(); } catch (e) {}
+            fetch(`${API_BASE}/version?team=${currentTeam}&t=${Date.now()}`, { cache: 'no-store' })
+                .then(r => r.ok ? r.json() : null)
+                .then(d => { if (d && d.scanPrefs) applyServerScanPrefs(d.scanPrefs); })
+                .catch(() => {});
             if (autoStartCamera) {
                 setTimeout(() => startCameraScanner(), 120);
             } else {
@@ -1113,7 +1126,58 @@
             }
         }
 
-        function setScanMode(mode) {
+        function getCurrentScanQty() {
+            const modalOpen = !document.getElementById('scanModal')?.classList.contains('hidden');
+            const primary = modalOpen
+                ? (document.getElementById('scanAmountInput')?.value || document.getElementById('quickScanQty')?.value)
+                : (document.getElementById('quickScanQty')?.value || document.getElementById('scanAmountInput')?.value);
+            const parsed = parseInt(primary || '1', 10);
+            return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+        }
+
+        function pushScanPrefsToServer() {
+            if (isApplyingRemotePrefs) return;
+            clearTimeout(prefSyncTimer);
+            const teamTarget = currentTeam;
+            const modeTarget = scanMode;
+            const qtyTarget = getCurrentScanQty();
+            prefSyncTimer = setTimeout(async () => {
+                try {
+                    const res = await fetch(`${API_BASE}/prefs`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        cache: 'no-store',
+                        body: JSON.stringify({ team: teamTarget, scanMode: modeTarget, scanQty: qtyTarget })
+                    });
+                    if (res.ok) {
+                        const data = await res.json();
+                        if (data?.scanPrefs?.seq) lastServerPrefSeq = Number(data.scanPrefs.seq);
+                    }
+                } catch (e) {}
+            }, 180);
+        }
+
+        function applyServerScanPrefs(prefs) {
+            if (!prefs) return;
+            const seq = Number(prefs.seq) || 0;
+            if (seq <= 0 || seq <= lastServerPrefSeq) return;
+            lastServerPrefSeq = seq;
+            const activeId = document.activeElement?.id || '';
+            isApplyingRemotePrefs = true;
+            try {
+                if (prefs.scanMode === 'in' || prefs.scanMode === 'out') {
+                    setScanMode(prefs.scanMode, true);
+                }
+                const qty = Math.max(1, parseInt(prefs.scanQty, 10) || 1);
+                if (activeId !== 'quickScanQty' && activeId !== 'scanAmountInput') {
+                    setScanQty(qty, true);
+                }
+            } finally {
+                isApplyingRemotePrefs = false;
+            }
+        }
+
+        function setScanMode(mode, skipServerSync = false) {
             scanMode = mode === 'out' ? 'out' : 'in';
             const inBtn = document.getElementById('modeInBtn'), outBtn = document.getElementById('modeOutBtn'), sub = document.getElementById('scanSubmitBtn');
             const qIn = document.getElementById('quickModeIn'), qOut = document.getElementById('quickModeOut'), qSub = document.getElementById('quickScanSubmitBtn');
@@ -1144,28 +1208,47 @@
                 if (qIn) qIn.className = 'px-2.5 py-1 rounded-md text-xs font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer';
                 if (qSub) { qSub.className = 'px-3.5 py-2 rounded-lg text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 cursor-pointer shrink-0'; qSub.textContent = 'เบิกออก'; }
             }
+            if (!skipServerSync) pushScanPrefsToServer();
         }
 
-        function setScanQty(val) {
-            document.getElementById('scanAmountInput').value = val;
-            const qEl = document.getElementById('quickScanQty');
-            if (qEl) qEl.value = val;
-            syncQtyPills();
-        }
-        function syncQuickQty(val) {
-            const v = Math.max(1, parseInt(val || '1', 10) || 1);
-            document.getElementById('scanAmountInput').value = v;
-            syncQtyPills();
-        }
-        function syncQtyPills() {
-            const val = Number(document.getElementById('scanAmountInput').value) || 1;
-            const qEl = document.getElementById('quickScanQty');
-            if (qEl && Number(qEl.value) !== val) qEl.value = val;
+        function updateQtyPillStyles(val) {
             document.querySelectorAll('.qty-pill').forEach(btn => {
                 const a = Number(btn.dataset.qty) === val;
                 btn.className = a ? 'qty-pill px-2.5 py-1 rounded-md text-xs font-bold border border-blue-600 bg-blue-600 text-white cursor-pointer'
                     : 'qty-pill px-2.5 py-1 rounded-md text-xs font-bold border border-slate-300 bg-white text-slate-700 cursor-pointer';
             });
+        }
+
+        function setScanQty(val, skipServerSync = false) {
+            const v = Math.max(1, parseInt(val || '1', 10) || 1);
+            const mEl = document.getElementById('scanAmountInput');
+            const qEl = document.getElementById('quickScanQty');
+            if (mEl) mEl.value = v;
+            if (qEl) qEl.value = v;
+            updateQtyPillStyles(v);
+            if (!skipServerSync) pushScanPrefsToServer();
+        }
+        function syncQuickQty(val, forceNormalize = false) {
+            const raw = String(val ?? '').trim();
+            if (!raw && !forceNormalize) return;
+            const v = Math.max(1, parseInt(raw || '1', 10) || 1);
+            const mEl = document.getElementById('scanAmountInput');
+            const qEl = document.getElementById('quickScanQty');
+            if (mEl) mEl.value = v;
+            if (qEl && (forceNormalize || String(qEl.value).trim() !== String(v))) qEl.value = v;
+            updateQtyPillStyles(v);
+            pushScanPrefsToServer();
+        }
+        function syncQtyPills(valOverride, forceNormalize = false) {
+            const mEl = document.getElementById('scanAmountInput');
+            const raw = String(valOverride !== undefined ? valOverride : (mEl?.value ?? '')).trim();
+            if (!raw && !forceNormalize) return;
+            const val = Math.max(1, parseInt(raw || '1', 10) || 1);
+            const qEl = document.getElementById('quickScanQty');
+            if (mEl && (forceNormalize || String(mEl.value).trim() !== String(val))) mEl.value = val;
+            if (qEl && Number(qEl.value) !== val) qEl.value = val;
+            updateQtyPillStyles(val);
+            pushScanPrefsToServer();
         }
 
         let isScanInFlight = false;
@@ -1205,9 +1288,9 @@
             const mutationSeq = ++localMutationSeq;
 
             const mode = options.mode || scanMode;
-            const rawAmt = options.amount !== undefined ? options.amount : (document.getElementById('scanAmountInput')?.value || document.getElementById('quickScanQty')?.value || '1');
-            const parsedAmt = parseInt(rawAmt, 10);
-            const amount = Number.isFinite(parsedAmt) && parsedAmt > 0 ? parsedAmt : 1;
+            const amount = options.amount !== undefined
+                ? Math.max(1, parseInt(options.amount, 10) || 1)
+                : getCurrentScanQty();
             const source = options.source || 'สแกนบาร์โค้ด / QR';
             const fallbackProduct = !isPersistentServer ? findLocalProductByCode(code) : null;
 
@@ -1308,7 +1391,8 @@
             const inp = document.getElementById('barcodeManualInput');
             const code = inp.value.trim(); if (!code) return;
             inp.value = '';
-            executeBarcodeScan(code, { source: 'เครื่องยิงบาร์โค้ด', queueable: true });
+            const amt = Math.max(1, parseInt(document.getElementById('scanAmountInput')?.value || '1', 10) || 1);
+            executeBarcodeScan(code, { source: 'เครื่องยิงบาร์โค้ด', amount: amt, queueable: true });
             inp.focus();
         }
 
@@ -1317,7 +1401,8 @@
             const inp = document.getElementById('quickBarcodeInput');
             const code = inp.value.trim(); if (!code) return;
             inp.value = '';
-            executeBarcodeScan(code, { source: 'แถบสแกนด่วน (USB/พิมพ์)', queueable: true });
+            const amt = Math.max(1, parseInt(document.getElementById('quickScanQty')?.value || '1', 10) || 1);
+            executeBarcodeScan(code, { source: 'แถบสแกนด่วน (USB/พิมพ์)', amount: amt, queueable: true });
             inp.focus();
         }
 
@@ -1927,6 +2012,7 @@
                     const vData = await vRes.json();
                     if (typeof vData.persistent === 'boolean') isPersistentServer = vData.persistent;
                     if (vData.v) currentDataVersion = vData.v;
+                    if (vData.scanPrefs) applyServerScanPrefs(vData.scanPrefs);
                 }
             } catch (e) {}
             await Promise.all([fetchProducts(), fetchLogs()]);
