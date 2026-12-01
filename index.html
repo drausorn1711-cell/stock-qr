@@ -149,7 +149,9 @@
                     </div>
                     <div class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600">
                         <span>จำนวน:</span>
-                        <input id="quickScanQty" type="number" min="1" value="1" oninput="syncQuickQty(this.value)" onchange="syncQuickQty(this.value, true)" onblur="if(!this.value) syncQuickQty(1, true)" class="w-12 text-center font-bold text-slate-900 bg-transparent focus:outline-none">
+                        <button type="button" onclick="changeScanQtyBy(-1)" class="w-5 h-5 rounded bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold leading-none flex items-center justify-center cursor-pointer">−</button>
+                        <input id="quickScanQty" type="number" min="1" value="1" oninput="syncQuickQty(this.value)" onchange="syncQuickQty(this.value, true)" onblur="if(!this.value) syncQuickQty(1, true)" class="w-10 text-center font-bold text-slate-900 bg-transparent focus:outline-none">
+                        <button type="button" onclick="changeScanQtyBy(1)" class="w-5 h-5 rounded bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold leading-none flex items-center justify-center cursor-pointer">+</button>
                     </div>
                 </div>
                 <form onsubmit="handleQuickBarSubmit(event)" class="flex-1 flex items-center gap-2">
@@ -295,7 +297,9 @@
                     <button type="button" onclick="setScanQty(1)" data-qty="1" class="qty-pill px-2.5 py-1 rounded-md text-xs font-bold border border-blue-600 bg-blue-600 text-white cursor-pointer">x1</button>
                     <button type="button" onclick="setScanQty(5)" data-qty="5" class="qty-pill px-2.5 py-1 rounded-md text-xs font-bold border border-slate-300 bg-white text-slate-700 cursor-pointer">x5</button>
                     <button type="button" onclick="setScanQty(10)" data-qty="10" class="qty-pill px-2.5 py-1 rounded-md text-xs font-bold border border-slate-300 bg-white text-slate-700 cursor-pointer">x10</button>
-                    <input id="scanAmountInput" type="number" min="1" value="1" oninput="syncQtyPills(this.value)" onchange="syncQtyPills(this.value, true)" onblur="if(!this.value) syncQtyPills(1, true)" class="w-14 px-2 py-1 border border-slate-300 rounded-md text-xs font-bold text-center bg-white">
+                    <button type="button" onclick="changeScanQtyBy(-1)" class="w-6 h-6 rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center cursor-pointer">−</button>
+                    <input id="scanAmountInput" type="number" min="1" value="1" oninput="syncQtyPills(this.value)" onchange="syncQtyPills(this.value, true)" onblur="if(!this.value) syncQtyPills(1, true)" class="w-12 px-1.5 py-1 border border-slate-300 rounded-md text-xs font-bold text-center bg-white">
+                    <button type="button" onclick="changeScanQtyBy(1)" class="w-6 h-6 rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center cursor-pointer">+</button>
                 </div>
                 <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
                     <input id="soundToggle" type="checkbox" checked class="rounded text-blue-600"> เสียงติ๊ด
@@ -1135,13 +1139,13 @@
             return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
         }
 
-        function pushScanPrefsToServer() {
+        function pushScanPrefsToServer(immediate = false) {
             if (isApplyingRemotePrefs) return;
             clearTimeout(prefSyncTimer);
             const teamTarget = currentTeam;
             const modeTarget = scanMode;
             const qtyTarget = getCurrentScanQty();
-            prefSyncTimer = setTimeout(async () => {
+            const run = async () => {
                 try {
                     const res = await fetch(`${API_BASE}/prefs`, {
                         method: 'POST',
@@ -1154,7 +1158,9 @@
                         if (data?.scanPrefs?.seq) lastServerPrefSeq = Number(data.scanPrefs.seq);
                     }
                 } catch (e) {}
-            }, 180);
+            };
+            if (immediate) run();
+            else prefSyncTimer = setTimeout(run, 80);
         }
 
         function applyServerScanPrefs(prefs) {
@@ -1208,7 +1214,7 @@
                 if (qIn) qIn.className = 'px-2.5 py-1 rounded-md text-xs font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer';
                 if (qSub) { qSub.className = 'px-3.5 py-2 rounded-lg text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 cursor-pointer shrink-0'; qSub.textContent = 'เบิกออก'; }
             }
-            if (!skipServerSync) pushScanPrefsToServer();
+            if (!skipServerSync) pushScanPrefsToServer(true);
         }
 
         function updateQtyPillStyles(val) {
@@ -1219,6 +1225,11 @@
             });
         }
 
+        function changeScanQtyBy(delta) {
+            const next = Math.max(1, getCurrentScanQty() + Number(delta || 0));
+            setScanQty(next);
+        }
+
         function setScanQty(val, skipServerSync = false) {
             const v = Math.max(1, parseInt(val || '1', 10) || 1);
             const mEl = document.getElementById('scanAmountInput');
@@ -1226,7 +1237,7 @@
             if (mEl) mEl.value = v;
             if (qEl) qEl.value = v;
             updateQtyPillStyles(v);
-            if (!skipServerSync) pushScanPrefsToServer();
+            if (!skipServerSync) pushScanPrefsToServer(true);
         }
         function syncQuickQty(val, forceNormalize = false) {
             const raw = String(val ?? '').trim();
@@ -2038,6 +2049,10 @@
             }
 
             setInterval(checkDataHeartbeat, 1500);
+            window.addEventListener('focus', () => checkDataHeartbeat());
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible') checkDataHeartbeat();
+            });
         };
     </script>
 </body>
