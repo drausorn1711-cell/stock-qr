@@ -28,7 +28,7 @@ const DEMO_PRODUCTS = [
         category: 'น้ำพริก',
         size: 'กระปุกกลาง 150g',
         quantity: 24,
-        minStock: 8,
+        minStock: 5,
         team: 'team1'
     },
     {
@@ -38,7 +38,7 @@ const DEMO_PRODUCTS = [
         category: 'น้ำพริก',
         size: 'กระปุกเล็ก 100g',
         quantity: 6,
-        minStock: 10,
+        minStock: 5,
         team: 'team1'
     },
     {
@@ -58,7 +58,7 @@ const DEMO_PRODUCTS = [
         category: 'สมุนไพร',
         size: 'แพ็ค 250g',
         quantity: 12,
-        minStock: 6,
+        minStock: 5,
         team: 'team1'
     },
     {
@@ -78,7 +78,7 @@ const DEMO_PRODUCTS = [
         category: 'ของนำเข้า',
         size: 'แพ็ค 200g',
         quantity: 4,
-        minStock: 6,
+        minStock: 5,
         team: 'team2'
     }
 ];
@@ -125,6 +125,25 @@ async function initLabDb() {
     const cnt = Number(countRes.rows[0]?.cnt || 0);
     if (cnt === 0) {
         await seedDemoProducts();
+    }
+
+    // อัปเดตจุดเตือนสต็อกต่ำของชุดข้อมูลเริ่มต้นเดิม (จาก 8, 10, 6 -> 5) เพียงครั้งเดียว
+    await labDb.execute('CREATE TABLE IF NOT EXISTS lab_meta (key TEXT PRIMARY KEY, value TEXT)');
+    const metaRes = await labDb.execute({
+        sql: "SELECT value FROM lab_meta WHERE key = 'minstock_5_migrated' LIMIT 1",
+        args: []
+    });
+    if (metaRes.rows.length === 0) {
+        await labDb.batch([
+            {
+                sql: "UPDATE lab_products SET minStock = 5 WHERE qrCode IN ('8851001001036','8851001001029','8851001001012','8851001001043','8852002002015','8852002002022')",
+                args: []
+            },
+            {
+                sql: "INSERT OR REPLACE INTO lab_meta (key, value) VALUES ('minstock_5_migrated', '1')",
+                args: []
+            }
+        ], 'write');
     }
 }
 

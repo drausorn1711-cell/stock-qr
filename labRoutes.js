@@ -161,7 +161,10 @@ labRouter.get('/products', async (req, res) => {
                 sql: "SELECT * FROM lab_products WHERE COALESCE(team, 'team1') = ?",
                 args: [team]
             });
+        const v = await getTeamVersion(team);
+        res.set('Access-Control-Expose-Headers', 'X-Lab-Persistent, X-Lab-Version');
         res.set('X-Lab-Persistent', isPersistentLabDb ? '1' : '0');
+        res.set('X-Lab-Version', v);
         res.json(sortProductsThai(result.rows));
     } catch (err) {
         res.status(500).json({ error: err.message });
@@ -389,7 +392,8 @@ labRouter.post('/products', async (req, res) => {
     const parsedQr = parseQrPayload(qrCode);
     const finalQr = parsedQr.code || generateAutoQrCode(targetTeam);
     const qty = Math.max(0, parseInt(quantity, 10) || 0);
-    const min = Math.max(0, parseInt(minStock, 10) || 5);
+    const parsedMin = parseInt(minStock, 10);
+    const min = (minStock === '' || minStock === null || minStock === undefined || Number.isNaN(parsedMin)) ? 5 : Math.max(0, parsedMin);
     const now = new Date().toLocaleString('th-TH');
 
     try {
@@ -490,6 +494,8 @@ labRouter.put('/products/:id', async (req, res) => {
         }
 
         const newQty = Math.max(0, parseInt(quantity, 10) || 0);
+        const parsedMin = parseInt(minStock, 10);
+        const newMin = (minStock === '' || minStock === null || minStock === undefined || Number.isNaN(parsedMin)) ? 5 : Math.max(0, parsedMin);
         const now = new Date().toLocaleString('th-TH');
         const targetTeam = team || existing.team || 'team1';
 
@@ -505,7 +511,7 @@ labRouter.put('/products/:id', async (req, res) => {
                     category || existing.category,
                     size || '',
                     newQty,
-                    Math.max(0, parseInt(minStock, 10) || 0),
+                    newMin,
                     image !== undefined ? image : existing.image,
                     now,
                     id
