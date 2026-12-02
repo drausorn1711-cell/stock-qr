@@ -514,23 +514,15 @@
                     </div>
                     <div>
                         <h3 class="text-base font-bold text-slate-900">QR Code สำหรับสินค้าใหม่ที่เข้ามา</h3>
-                        <p class="text-[11px] text-slate-500">สร้างป้าย QR รหัสใหม่แปะสินค้า (สแกนแล้วเด้งหน้าเพิ่มสินค้า) หรือ QR ทางลัดเปิดหน้าเพิ่มสินค้า</p>
+                        <p class="text-[11px] text-slate-500">สุ่มรหัสใหม่ให้ 1 อันทุกครั้งที่เปิด — ใช้แปะสินค้าหรือสแกนเพื่อลงทะเบียนสินค้าใหม่ทันที</p>
                     </div>
                 </div>
-                <button type="button" onclick="closeNewItemQrModal()" class="text-slate-400 hover:text-slate-600 cursor-pointer">
-                    <i data-lucide="x" class="w-5 h-5"></i>
-                </button>
-            </div>
-
-            <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 no-print">
-                <div class="inline-flex p-0.5 rounded-lg bg-white border border-slate-200">
-                    <button id="newQrTabLabels" type="button" onclick="setNewItemQrTab('labels')" class="px-3 py-1.5 rounded-md text-xs font-bold bg-blue-600 text-white cursor-pointer">ป้าย QR แปะสินค้าใหม่</button>
-                    <button id="newQrTabShortcut" type="button" onclick="setNewItemQrTab('shortcut')" class="px-3 py-1.5 rounded-md text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer">QR ทางลัดเปิดหน้าเพิ่มสินค้า</button>
-                </div>
-
-                <div id="newQrLabelControls" class="flex flex-wrap items-center gap-2">
-                    <button type="button" onclick="generateNewItemQrList()" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-black text-white text-xs font-bold cursor-pointer">
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="generateNewItemQrList()" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-black text-white text-xs font-bold cursor-pointer">
                         <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> สุ่มรหัสใหม่
+                    </button>
+                    <button type="button" onclick="closeNewItemQrModal()" class="text-slate-400 hover:text-slate-600 cursor-pointer">
+                        <i data-lucide="x" class="w-5 h-5"></i>
                     </button>
                 </div>
             </div>
@@ -538,7 +530,7 @@
             <div id="newItemQrPrintArea" class="p-5 overflow-y-auto bg-slate-50 flex-1"></div>
 
             <div class="p-4 border-t border-slate-200 bg-white flex flex-wrap items-center justify-between gap-2 no-print">
-                <p id="newItemQrHint" class="text-xs text-slate-500">นำป้าย QR ไปแปะสินค้าใหม่ พอสแกนด้วยกล้องเว็บครั้งแรกจะเด้งหน้ากรอกชื่อและจำนวนเข้าสต็อกทันที</p>
+                <p class="text-xs text-slate-500">สแกนด้วยกล้องเว็บครั้งแรกจะเด้งหน้ากรอกชื่อและจำนวนเข้าสต็อกทันที</p>
                 <div class="flex items-center gap-2">
                     <button type="button" onclick="downloadFirstNewItemQrPng()" class="px-3 py-1.5 border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-bold cursor-pointer">ดาวน์โหลด PNG</button>
                     <button type="button" onclick="printNewItemQrSheet()" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold cursor-pointer">สั่งพิมพ์</button>
@@ -2041,41 +2033,15 @@
         // ============================================================
         // New Incoming Product QR Generator Modal
         // ============================================================
-        let newItemQrTab = 'labels'; // 'labels' | 'shortcut'
         let generatedNewQrCodes = [];
 
         async function openNewItemQrModal() {
             document.getElementById('newItemQrModal').classList.remove('hidden');
-            setNewItemQrTab(newItemQrTab);
             await generateNewItemQrList();
             if (window.lucide) lucide.createIcons();
         }
         function closeNewItemQrModal() {
             document.getElementById('newItemQrModal').classList.add('hidden');
-        }
-        function setNewItemQrTab(tab) {
-            newItemQrTab = tab === 'shortcut' ? 'shortcut' : 'labels';
-            const btnLabels = document.getElementById('newQrTabLabels');
-            const btnShort = document.getElementById('newQrTabShortcut');
-            const ctrls = document.getElementById('newQrLabelControls');
-            const hint = document.getElementById('newItemQrHint');
-            if (btnLabels) {
-                btnLabels.className = newItemQrTab === 'labels'
-                    ? 'px-3 py-1.5 rounded-md text-xs font-bold bg-blue-600 text-white cursor-pointer'
-                    : 'px-3 py-1.5 rounded-md text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer';
-            }
-            if (btnShort) {
-                btnShort.className = newItemQrTab === 'shortcut'
-                    ? 'px-3 py-1.5 rounded-md text-xs font-bold bg-blue-600 text-white cursor-pointer'
-                    : 'px-3 py-1.5 rounded-md text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer';
-            }
-            if (ctrls) ctrls.classList.toggle('hidden', newItemQrTab === 'shortcut');
-            if (hint) {
-                hint.textContent = newItemQrTab === 'labels'
-                    ? 'นำป้าย QR ไปแปะสินค้าใหม่ พอสแกนด้วยกล้องเว็บครั้งแรกจะเด้งหน้ากรอกชื่อและจำนวนเข้าสต็อกทันที'
-                    : 'ใช้กล้องมือถือปกติสแกน QR นี้เพื่อเปิดเว็บแล้วเด้งหน้าเพิ่มสินค้าใหม่ให้กรอกได้ทันที (เหมาะสำหรับติดโต๊ะรับของ)';
-            }
-            renderNewItemQrArea();
         }
 
         async function generateNewItemQrList() {
@@ -2105,28 +2071,9 @@
             renderNewItemQrArea();
         }
 
-        function getNewProductShortcutUrl() {
-            const base = `${window.location.origin}${window.location.pathname || '/qr-lab.html'}`;
-            return `${base}?action=add&team=${currentTeam}`;
-        }
-
         function renderNewItemQrArea() {
             const area = document.getElementById('newItemQrPrintArea');
             if (!area) return;
-            if (newItemQrTab === 'shortcut') {
-                const url = getNewProductShortcutUrl();
-                area.className = 'p-5 overflow-y-auto bg-slate-50 flex-1 flex items-center justify-center';
-                area.innerHTML = `
-                    <div class="bg-white border-2 border-dashed border-blue-300 rounded-2xl p-6 text-center space-y-3 max-w-sm w-full shadow-xs">
-                        <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-bold">ทางลัดลงทะเบียนสินค้าใหม่</div>
-                        <div class="text-base font-bold text-slate-900">สแกนเพื่อเพิ่มสินค้าใหม่ (${escapeHtml(getTeamDisplayName())})</div>
-                        <div class="flex justify-center py-1">${QRCodeGen.toSvg(url, 190)}</div>
-                        <div class="text-[11px] font-mono text-slate-500 break-all bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">${escapeHtml(url)}</div>
-                        <div class="text-xs text-slate-500">สแกนด้วยกล้องมือถือทั่วไป ➔ เปิดหน้าเพิ่มสินค้าทันที</div>
-                    </div>`;
-                return;
-            }
-
             const code = generatedNewQrCodes[0] || '';
             area.className = 'p-5 overflow-y-auto bg-slate-50 flex-1 flex items-center justify-center';
             area.innerHTML = code ? `
@@ -2168,25 +2115,6 @@
         }
 
         function downloadFirstNewItemQrPng() {
-            if (newItemQrTab === 'shortcut') {
-                const url = getNewProductShortcutUrl();
-                const w = 380, h = 440;
-                const c = document.createElement('canvas');
-                c.width = w; c.height = h;
-                const ctx = c.getContext('2d');
-                ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h);
-                ctx.fillStyle = '#0f172a'; ctx.textAlign = 'center';
-                ctx.font = 'bold 18px sans-serif'; ctx.fillText('สแกนเพื่อเพิ่มสินค้าใหม่', w / 2, 34);
-                ctx.font = '13px sans-serif'; ctx.fillStyle = '#475569'; ctx.fillText(getTeamDisplayName(), w / 2, 56);
-                QRCodeGen.drawToCanvas(ctx, url, 45, 74, 290);
-                ctx.fillStyle = '#475569'; ctx.font = '12px sans-serif';
-                ctx.fillText('เปิดหน้าเพิ่มสินค้าอัตโนมัติ', w / 2, 398);
-                const a = document.createElement('a');
-                a.download = `QR_ADD_PRODUCT_${currentTeam}.png`;
-                a.href = c.toDataURL('image/png');
-                a.click();
-                return;
-            }
             if (generatedNewQrCodes.length > 0) {
                 downloadSingleNewItemQrPng(generatedNewQrCodes[0]);
             }
