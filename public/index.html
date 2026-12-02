@@ -506,7 +506,7 @@
 
     <!-- Modal สร้าง QR Code สำหรับสินค้าใหม่ที่เข้ามา -->
     <div id="newItemQrModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-        <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+        <div class="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
             <div class="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 no-print">
                 <div class="flex items-center gap-2.5">
                     <div class="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
@@ -529,14 +529,6 @@
                 </div>
 
                 <div id="newQrLabelControls" class="flex flex-wrap items-center gap-2">
-                    <span class="text-xs text-slate-600 font-medium">จำนวนป้าย:</span>
-                    <select id="newQrCountSelect" onchange="generateNewItemQrList()" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-700">
-                        <option value="1">1 ป้าย</option>
-                        <option value="4">4 ป้าย</option>
-                        <option value="6" selected>6 ป้าย</option>
-                        <option value="9">9 ป้าย</option>
-                        <option value="12">12 ป้าย</option>
-                    </select>
                     <button type="button" onclick="generateNewItemQrList()" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-black text-white text-xs font-bold cursor-pointer">
                         <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> สุ่มรหัสใหม่
                     </button>
@@ -2055,11 +2047,7 @@
         async function openNewItemQrModal() {
             document.getElementById('newItemQrModal').classList.remove('hidden');
             setNewItemQrTab(newItemQrTab);
-            if (!generatedNewQrCodes.length) {
-                await generateNewItemQrList();
-            } else {
-                renderNewItemQrArea();
-            }
+            await generateNewItemQrList();
             if (window.lucide) lucide.createIcons();
         }
         function closeNewItemQrModal() {
@@ -2091,8 +2079,9 @@
         }
 
         async function generateNewItemQrList() {
-            const count = Math.max(1, Math.min(24, parseInt(document.getElementById('newQrCountSelect')?.value || '6', 10) || 6));
+            const count = 1;
             const used = new Set(products.map(p => String(p?.qrCode || '').trim()));
+            generatedNewQrCodes.forEach(c => used.add(c));
             try {
                 const res = await fetch(`${API_BASE}/products?all=1&t=${Date.now()}`, { cache: 'no-store' });
                 if (res.ok) {
@@ -2138,21 +2127,21 @@
                 return;
             }
 
-            area.className = 'p-5 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 bg-slate-50 flex-1 content-start';
-            area.innerHTML = generatedNewQrCodes.map((code, i) => `
-                <div class="bg-white border border-dashed border-slate-300 rounded-xl p-3 text-center space-y-1.5 break-inside-avoid">
-                    <div class="flex items-center justify-between text-[10px] text-slate-400">
-                        <span class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 font-bold">สินค้าใหม่ #${i + 1}</span>
+            const code = generatedNewQrCodes[0] || '';
+            area.className = 'p-5 overflow-y-auto bg-slate-50 flex-1 flex items-center justify-center';
+            area.innerHTML = code ? `
+                <div class="bg-white border-2 border-dashed border-slate-300 rounded-2xl p-6 text-center space-y-3 max-w-sm w-full shadow-xs break-inside-avoid">
+                    <div class="flex items-center justify-between text-xs text-slate-400">
+                        <span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 font-bold">QR สินค้าใหม่ (สุ่มใหม่ทุกครั้ง)</span>
                         <span>${escapeHtml(getTeamDisplayName())}</span>
                     </div>
-                    <div class="flex justify-center py-1">${QRCodeGen.toSvg(code, 118)}</div>
-                    <div class="text-xs font-mono font-bold tracking-widest text-slate-900">${escapeHtml(code)}</div>
-                    <div class="text-[10px] text-slate-400 border-t border-slate-100 pt-1">ชื่อ: _______________________</div>
-                    <div class="flex gap-1.5 pt-1 no-print">
-                        <button type="button" onclick="downloadSingleNewItemQrPng('${escapeHtml(code)}')" class="flex-1 px-2 py-1 rounded-md border border-slate-200 hover:bg-slate-50 text-[11px] font-semibold text-slate-600 cursor-pointer">โหลด PNG</button>
-                        <button type="button" onclick="testNewItemQrScan('${escapeHtml(code)}')" class="flex-1 px-2 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 text-[11px] font-bold text-emerald-700 cursor-pointer">ทดลองสแกน</button>
+                    <div class="flex justify-center py-1">${QRCodeGen.toSvg(code, 184)}</div>
+                    <div class="text-base font-mono font-bold tracking-widest text-slate-900">${escapeHtml(code)}</div>
+                    <div class="text-[11px] text-slate-400 border-t border-slate-100 pt-2">ชื่อสินค้า: _____________________________</div>
+                    <div class="flex gap-2 pt-1 no-print">
+                        <button type="button" onclick="testNewItemQrScan('${escapeHtml(code)}')" class="flex-1 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-xs font-bold text-white cursor-pointer">ทดลองสแกนรหัสนี้</button>
                     </div>
-                </div>`).join('');
+                </div>` : '';
         }
 
         function testNewItemQrScan(code) {
